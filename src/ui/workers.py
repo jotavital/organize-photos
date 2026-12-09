@@ -54,10 +54,10 @@ class ScanWorker(QThread):
 
 
 class OrganizeWorker(QThread):
-    """Executa a renomeação/organização em segundo plano com throttle de progresso."""
+    """Executa a renomeação/organização em segundo plano com throttle de progresso e logs em lote."""
 
     progress_updated = Signal(int, int, str, float, float, int, int, int)
-    log_emitted = Signal(object)  # LogEntry
+    logs_emitted = Signal(list)  # list[LogEntry]
     finished_run = Signal(object)  # RunSummary
 
     def __init__(
@@ -73,11 +73,24 @@ class OrganizeWorker(QThread):
         self._options = options
         self._stop_event = threading.Event()
         self._last_progress_emit = 0.0
+        self._last_log_flush = 0.0
 
     def cancel(self) -> None:
         self._stop_event.set()
 
     def run(self) -> None:
+        pending_logs: list[LogEntry] = []
+
+        def flush_logs(force: bool = False) -> None:
+            if not pending_logs:
+                return
+            now = time.monotonic()
+            if force or len(pending_logs) >= 200 or (now - self._last_log_flush) >= 0.08:
+                self._last_log_flush = now
+                batch = pending_logs.copy()
+                pending_logs.clear()
+                self.logs_emitted.emit(batch)
+
         def on_progress(
             current: int,
             total: int,
@@ -89,14 +102,16 @@ class OrganizeWorker(QThread):
             errors: int,
         ) -> None:
             now = time.monotonic()
-            if current == total or current == 1 or (now - self._last_progress_emit) >= 0.05:
+            if current == total or current == 1 or (now - self._last_progress_emit) >= 0.06:
                 self._last_progress_emit = now
                 self.progress_updated.emit(
                     current, total, filename, elapsed, eta, renamed, skipped, errors
                 )
+            flush_logs()
 
         def on_log(entry: LogEntry) -> None:
-            self.log_emitted.emit(entry)
+            pending_logs.append(entry)
+            flush_logs()
 
         summary = self._core.process_renaming(
             files=self._files,
@@ -105,14 +120,15 @@ class OrganizeWorker(QThread):
             log_callback=on_log,
             stop_event=self._stop_event,
         )
+        flush_logs(force=True)
         self.finished_run.emit(summary)
 
 
 class UndoWorker(QThread):
-    """Desfaz uma execução anterior em segundo plano."""
+    """Desfaz uma execução anterior em segundo plano com logs em lote."""
 
     progress_updated = Signal(int, int, str)
-    log_emitted = Signal(object)  # LogEntry
+    logs_emitted = Signal(list)  # list[LogEntry]
     finished_undo = Signal(object)  # UndoSummary
 
     def __init__(
@@ -126,19 +142,34 @@ class UndoWorker(QThread):
         self._batch = batch
         self._stop_event = threading.Event()
         self._last_progress_emit = 0.0
+        self._last_log_flush = 0.0
 
     def cancel(self) -> None:
         self._stop_event.set()
 
     def run(self) -> None:
+        pending_logs: list[LogEntry] = []
+
+        def flush_logs(force: bool = False) -> None:
+            if not pending_logs:
+                return
+            now = time.monotonic()
+            if force or len(pending_logs) >= 200 or (now - self._last_log_flush) >= 0.08:
+                self._last_log_flush = now
+                batch = pending_logs.copy()
+                pending_logs.clear()
+                self.logs_emitted.emit(batch)
+
         def on_progress(current: int, total: int, filename: str) -> None:
             now = time.monotonic()
-            if current == total or current == 1 or (now - self._last_progress_emit) >= 0.05:
+            if current == total or current == 1 or (now - self._last_progress_emit) >= 0.06:
                 self._last_progress_emit = now
                 self.progress_updated.emit(current, total, filename)
+            flush_logs()
 
         def on_log(entry: LogEntry) -> None:
-            self.log_emitted.emit(entry)
+            pending_logs.append(entry)
+            flush_logs()
 
         summary = self._core.undo_run(
             batch=self._batch,
@@ -146,4 +177,5 @@ class UndoWorker(QThread):
             log_callback=on_log,
             stop_event=self._stop_event,
         )
+        flush_logs(force=True)
         self.finished_undo.emit(summary)

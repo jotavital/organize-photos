@@ -67,6 +67,7 @@ class RunSummary:
     cancelled: bool = False
     elapsed_seconds: float = 0.0
     undo_batch: UndoBatch | None = None
+    remaining_files: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)

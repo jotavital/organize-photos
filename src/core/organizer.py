@@ -103,16 +103,28 @@ class PhotoOrganizerCore:
         for index, file_path in enumerate(files):
             if stop_event and stop_event.is_set():
                 summary.cancelled = True
+                summary.remaining_files = list(files[index:])
                 if log_callback:
                     log_callback(
                         LogEntry.create(
                             LogLevel.WARNING,
-                            "Operação cancelada pelo usuário.",
+                            f"Operação interrompida ({len(summary.remaining_files)} arquivo(s) restante(s)).",
                         )
                     )
                 break
 
             file_name_original = basename(file_path)
+
+            if not exists(file_path):
+                summary.skipped += 1
+                if log_callback:
+                    log_callback(
+                        LogEntry.create(
+                            LogLevel.SKIPPED,
+                            f"Ignorado (já movido ou removido): {file_name_original}",
+                        )
+                    )
+                continue
 
             try:
                 file_extension = splitext(file_path)[1]
