@@ -62,7 +62,6 @@ excludes = [
     "PySide6.QtWebEngineQuick",
     "PySide6.QtWebEngineWidgets",
     "PySide6.QtWebSockets",
-    "PySide6.QtXml",
 ]
 
 a = Analysis(

@@ -1,6 +1,6 @@
 [project]
 name = "organize-photos"
-version = "5.0.0"
+version = "5.0.1"
 description = "Renomeie e organize suas fotos e vídeos pela data original de captura."
 readme = "readme.md"
 requires-python = ">=3.11,<3.14"
