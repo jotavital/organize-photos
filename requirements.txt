@@ -1,5 +1,0 @@
-pillow
-pillow-heif
-piexif
-customtkinter
-pyinstaller
